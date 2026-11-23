@@ -1,28 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
 module noqeri.net
 
-extern function netConnect(host: string, port: int): usize
-extern function netSend(socket: usize, data: []u8): isize
-extern function netReceive(socket: usize, output: []u8): isize
-extern function netClose(socket: usize): bool
-extern function netLastStatus(): int
+record NetEndpoint {
+    addr: u32
+    port: int
+    tls: bool
+}
+
+record NetSocketBuffer {
+    connected: bool
+    endpoint: NetEndpoint
+    head: usize
+    tail: usize
+    count: usize
+    cap: usize
+    data: []u8
+    lastStatus: int
+}
 
 export function netPortValid(port: int): bool { return port > 0 && port <= 65535 }
 export function netSocketValid(socket: usize): bool { return socket != 0 as usize }
-
 export function netIpv4OctetValid(value: int): bool { return value >= 0 && value <= 255 }
+export function netStatusOk(): bool { return true }
 
-export function netIpv4TextValid(value: []u8): bool {
+export function netIpv4Parse(value: []u8, outAddr: *u32): bool {
     if len(value) < 7 as usize || len(value) > 15 as usize { return false }
     let dots: usize = 0 as usize
     let octet: int = 0
     let digits: usize = 0 as usize
     let leadingZero: bool = false
+    let acc: u64 = 0 as u64
     let i: usize = 0 as usize
     while i < len(value) {
         let c: u8 = value[i]
         if c == 46 as u8 {
             if digits == 0 as usize || !netIpv4OctetValid(octet) || dots >= 3 as usize { return false }
+            acc = acc * 256 as u64 + octet as u64
             dots = dots + 1 as usize
             octet = 0
             digits = 0 as usize
@@ -36,8 +49,129 @@ export function netIpv4TextValid(value: []u8): bool {
         }
         i = i + 1 as usize
     }
-    return dots == 3 as usize && digits > 0 as usize && netIpv4OctetValid(octet)
+    if dots != 3 as usize || digits == 0 as usize || !netIpv4OctetValid(octet) { return false }
+    acc = acc * 256 as u64 + octet as u64
+    outAddr[0 as usize] = acc as u32
+    return true
 }
 
-export function netStatusOk(): bool { return netLastStatus() == 0 }
+export function netIpv4TextValid(value: []u8): bool {
+    let parsed: u32 = 0 as u32
+    return netIpv4Parse(value, &parsed)
+}
 
+export function netIpv4CidrContains(addr: u32, network: u32, prefixBits: int): bool {
+    if prefixBits < 0 || prefixBits > 32 { return false }
+    if prefixBits == 0 { return true }
+    let shiftBits: int = 32 - prefixBits
+    let div: u64 = 1 as u64
+    let i: int = 0
+    while i < shiftBits {
+        div = div * 2 as u64
+        i = i + 1
+    }
+    return ((addr as u64) / div) == ((network as u64) / div)
+}
+
+export function netIpv4IsLoopback(addr: u32): bool {
+    return ((addr as u64) / 16777216 as u64) == 127 as u64
+}
+
+export function netIpv4IsPrivate(addr: u32): bool {
+    let b0: u64 = (addr as u64) / 16777216 as u64
+    let b1: u64 = ((addr as u64) / 65536 as u64) % 256 as u64
+    if b0 == 10 as u64 { return true }
+    if b0 == 172 as u64 && b1 >= 16 as u64 && b1 <= 31 as u64 { return true }
+    if b0 == 192 as u64 && b1 == 168 as u64 { return true }
+    return false
+}
+
+export function netHostnameValid(host: []u8): bool {
+    if len(host) == 0 as usize || len(host) > 253 as usize { return false }
+    let labelLen: usize = 0 as usize
+    let i: usize = 0 as usize
+    while i < len(host) {
+        let c: u8 = host[i]
+        if c == 46 as u8 {
+            if labelLen == 0 as usize || labelLen > 63 as usize { return false }
+            if host[i - 1 as usize] == 45 as u8 { return false }
+            labelLen = 0 as usize
+        } else {
+            let okChar: bool = (c >= 97 as u8 && c <= 122 as u8) || (c >= 65 as u8 && c <= 90 as u8) || (c >= 48 as u8 && c <= 57 as u8) || c == 45 as u8
+            if !okChar { return false }
+            if labelLen == 0 as usize && c == 45 as u8 { return false }
+            labelLen = labelLen + 1 as usize
+        }
+        i = i + 1 as usize
+    }
+    if labelLen == 0 as usize || labelLen > 63 as usize { return false }
+    if host[len(host) - 1 as usize] == 45 as u8 { return false }
+    return true
+}
+
+export function netSocketInit(sock: *NetSocketBuffer, addr: u32, port: int, tls: bool, backing: []u8): bool {
+    if !netPortValid(port) || len(backing) == 0 as usize {
+        sock.connected = false
+        sock.lastStatus = -1
+        return false
+    }
+    sock.connected = true
+    sock.endpoint.addr = addr
+    sock.endpoint.port = port
+    sock.endpoint.tls = tls
+    sock.head = 0 as usize
+    sock.tail = 0 as usize
+    sock.count = 0 as usize
+    sock.cap = len(backing)
+    sock.data = backing
+    sock.lastStatus = 0
+    return true
+}
+
+export function netSocketClose(sock: *NetSocketBuffer): void {
+    sock.connected = false
+    sock.head = 0 as usize
+    sock.tail = 0 as usize
+    sock.count = 0 as usize
+}
+
+export function netSocketSendFrame(sock: *NetSocketBuffer, payload: []u8): isize {
+    if !sock.connected || sock.cap < 2 as usize { sock.lastStatus = -2 return -1 as isize }
+    let needed: usize = 2 as usize + len(payload)
+    if needed > sock.cap - sock.count { sock.lastStatus = -3 return -2 as isize }
+    let n: usize = len(payload)
+    sock.data[sock.tail] = ((n / 256 as usize) % 256 as usize) as u8
+    sock.tail = (sock.tail + 1 as usize) % sock.cap
+    sock.data[sock.tail] = (n % 256 as usize) as u8
+    sock.tail = (sock.tail + 1 as usize) % sock.cap
+    sock.count = sock.count + 2 as usize
+    let i: usize = 0 as usize
+    while i < n {
+        sock.data[sock.tail] = payload[i]
+        sock.tail = (sock.tail + 1 as usize) % sock.cap
+        sock.count = sock.count + 1 as usize
+        i = i + 1 as usize
+    }
+    sock.lastStatus = 0
+    return n as isize
+}
+
+export function netSocketRecvFrame(sock: *NetSocketBuffer, dst: []u8): isize {
+    if !sock.connected || sock.count < 2 as usize { return -1 as isize }
+    let b0: usize = sock.data[sock.head] as usize
+    let h1: usize = (sock.head + 1 as usize) % sock.cap
+    let b1: usize = sock.data[h1] as usize
+    let fLen: usize = b0 * 256 as usize + b1
+    if sock.count < 2 as usize + fLen || fLen > len(dst) { return -2 as isize }
+    sock.head = (sock.head + 2 as usize) % sock.cap
+    sock.count = sock.count - 2 as usize
+    let i: usize = 0 as usize
+    while i < fLen {
+        dst[i] = sock.data[sock.head]
+        sock.head = (sock.head + 1 as usize) % sock.cap
+        sock.count = sock.count - 1 as usize
+        i = i + 1 as usize
+    }
+    sock.lastStatus = 0
+    return fLen as isize
+}

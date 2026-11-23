@@ -1,12 +1,46 @@
+// SPDX-License-Identifier: Apache-2.0
 import "../src/net.noqeri"
 
 function require(ok: bool): void {
     if !ok { let invalid: *u8 = 0 as *u8 print(invalid[0]) }
 }
 
-let address = [49 as u8, 57 as u8, 50 as u8, 46 as u8, 48 as u8, 46 as u8, 50 as u8, 46 as u8, 49 as u8]
-require(netPortValid(443))
-require(!netPortValid(0))
-require(netIpv4TextValid(address))
-print("noqeri-net package tests: OK")
+function test_net(): int {
+    require(netPortValid(8080))
+    require(!netPortValid(0))
+    require(!netPortValid(70000))
 
+    let loText: [u8; 9]
+    loText[0] = 49 as u8 loText[1] = 50 as u8 loText[2] = 55 as u8 loText[3] = 46 as u8
+    loText[4] = 48 as u8 loText[5] = 46 as u8 loText[6] = 48 as u8 loText[7] = 46 as u8 loText[8] = 49 as u8
+    let loAddr: u32 = 0 as u32
+    require(netIpv4Parse(slice(&loText[0 as usize], 9 as usize), &loAddr))
+    require(netIpv4IsLoopback(loAddr))
+    require(!netIpv4IsPrivate(loAddr))
+
+    let privAddr: u32 = (192 as u32) * (16777216 as u32) + (168 as u32) * (65536 as u32) + (1 as u32) * (256 as u32) + (42 as u32)
+    let netAddr: u32 = (192 as u32) * (16777216 as u32) + (168 as u32) * (65536 as u32)
+    require(netIpv4IsPrivate(privAddr))
+    require(netIpv4CidrContains(privAddr, netAddr, 16))
+    require(!netIpv4CidrContains(loAddr, netAddr, 16))
+
+    let hostOk: [u8; 10]
+    hostOk[0] = 110 as u8 hostOk[1] = 111 as u8 hostOk[2] = 113 as u8 hostOk[3] = 101 as u8 hostOk[4] = 114 as u8
+    hostOk[5] = 105 as u8 hostOk[6] = 46 as u8 hostOk[7] = 100 as u8 hostOk[8] = 101 as u8 hostOk[9] = 118 as u8
+    require(netHostnameValid(slice(&hostOk[0 as usize], 10 as usize)))
+
+    let back: [u8; 64]
+    let sock: NetSocketBuffer
+    require(netSocketInit(&sock, loAddr, 8080, true, slice(&back[0 as usize], 64 as usize)))
+    let payload: [u8; 3]
+    payload[0] = 79 as u8 payload[1] = 75 as u8 payload[2] = 33 as u8
+    require(netSocketSendFrame(&sock, slice(&payload[0 as usize], 3 as usize)) == 3 as isize)
+    let recvBuf: [u8; 16]
+    require(netSocketRecvFrame(&sock, slice(&recvBuf[0 as usize], 16 as usize)) == 3 as isize)
+    require(recvBuf[0] == 79 as u8 && recvBuf[2] == 33 as u8)
+    netSocketClose(&sock)
+    return 1
+}
+
+require(test_net() == 1)
+print("noqeri-net package tests: OK")

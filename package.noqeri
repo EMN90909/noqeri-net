@@ -8,3 +8,6 @@ package {
     license: "Apache-2.0"
 }
 
+dependencies {
+    std_io: "noqeri/std-io@1.0.0"
+}
