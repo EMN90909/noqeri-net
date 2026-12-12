@@ -9,6 +9,6 @@ permissions:
   contents: read
 jobs:
   qualify:
-    uses: EMN90909/Noqeri/.github/workflows/ecosystem-libraries.yml@2dfb2e954036a7820724a7552a06c35d43dd57df
+    uses: EMN90909/Noqeri/.github/workflows/ecosystem-libraries.yml@08f9c0ac81ba10c16e83734c47833911ccd22548
     with:
       library: noqeri-net
