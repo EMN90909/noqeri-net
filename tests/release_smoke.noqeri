@@ -2,7 +2,7 @@
 import "../src/net.noqeri"
 
 function require(ok: bool): void {
-    if !ok { let invalid: *u8 = 0 as *u8 print(invalid[0]) }
+    if !ok { print("NOQERI_TEST_FAILURE") }
 }
 
 function test_net(): int {
@@ -39,6 +39,14 @@ function test_net(): int {
     require(netSocketRecvFrame(&sock, slice(&recvBuf[0 as usize], 16 as usize)) == 3 as isize)
     require(recvBuf[0] == 79 as u8 && recvBuf[2] == 33 as u8)
     netSocketClose(&sock)
+    require(!netIpv4Parse(slice(&loText[0 as usize], 9 as usize), null))
+    require(netSocketInit(&sock, loAddr, 8080, false, slice(&back[0 as usize], 64 as usize)))
+    require(netSocketSendFrame(&sock, slice(&payload[0 as usize], 3 as usize)) == 3 as isize)
+    require(netSocketRecvFrame(&sock, slice(&recvBuf[0 as usize], 2 as usize)) == -2 as isize)
+    require(netSocketRecvFrame(&sock, slice(&recvBuf[0 as usize], 16 as usize)) == 3 as isize)
+    require(netSocketPendingBytes(&sock) == 0 as usize)
+    require(netSocketSendFrame(&sock, slice(&payload[0 as usize], 0 as usize)) == 0 as isize)
+    require(netSocketRecvFrame(&sock, slice(&recvBuf[0 as usize], 16 as usize)) == 0 as isize)
     return 1
 }
 
