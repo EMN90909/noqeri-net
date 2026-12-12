@@ -11,6 +11,6 @@ permissions:
   contents: read
 jobs:
   qualify:
-    uses: EMN90909/Noqeri/.github/workflows/ecosystem-native-providers.yml@2b1dd78f75e36339b36e5ee42ca2ff1ab894e786
+    uses: EMN90909/Noqeri/.github/workflows/ecosystem-native-providers.yml@08f9c0ac81ba10c16e83734c47833911ccd22548
     with:
       library: noqeri-net
