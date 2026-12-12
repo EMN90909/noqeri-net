@@ -1,0 +1,16 @@
+name: Native provider qualification
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'native/**', 'tests/provider_smoke.noqeri', '.github/workflows/native-provider.yml']
+  pull_request:
+    branches: [main]
+    paths: ['src/**', 'native/**', 'tests/provider_smoke.noqeri', '.github/workflows/native-provider.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    uses: EMN90909/Noqeri/.github/workflows/ecosystem-native-providers.yml@2b1dd78f75e36339b36e5ee42ca2ff1ab894e786
+    with:
+      library: noqeri-net
