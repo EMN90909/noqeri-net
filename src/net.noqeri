@@ -24,7 +24,7 @@ export function netIpv4OctetValid(value: int): bool { return value >= 0 && value
 export function netStatusOk(): bool { return true }
 
 export function netIpv4Parse(value: []u8, outAddr: *u32): bool {
-    if len(value) < 7 as usize || len(value) > 15 as usize { return false }
+    if outAddr == null || len(value) < 7 as usize || len(value) > 15 as usize { return false }
     let dots: usize = 0 as usize
     let octet: int = 0
     let digits: usize = 0 as usize
@@ -110,7 +110,8 @@ export function netHostnameValid(host: []u8): bool {
 }
 
 export function netSocketInit(sock: *NetSocketBuffer, addr: u32, port: int, tls: bool, backing: []u8): bool {
-    if !netPortValid(port) || len(backing) == 0 as usize {
+    if sock == null { return false }
+    if !netPortValid(port) || len(backing) < 2 as usize {
         sock.connected = false
         sock.lastStatus = -1
         return false
@@ -129,6 +130,7 @@ export function netSocketInit(sock: *NetSocketBuffer, addr: u32, port: int, tls:
 }
 
 export function netSocketClose(sock: *NetSocketBuffer): void {
+    if sock == null { return }
     sock.connected = false
     sock.head = 0 as usize
     sock.tail = 0 as usize
@@ -136,6 +138,8 @@ export function netSocketClose(sock: *NetSocketBuffer): void {
 }
 
 export function netSocketSendFrame(sock: *NetSocketBuffer, payload: []u8): isize {
+    if sock == null { return -1 as isize }
+    if len(payload) > 65535 as usize { sock.lastStatus = -4 return -2 as isize }
     if !sock.connected || sock.cap < 2 as usize { sock.lastStatus = -2 return -1 as isize }
     let needed: usize = 2 as usize + len(payload)
     if needed > sock.cap - sock.count { sock.lastStatus = -3 return -2 as isize }
@@ -157,7 +161,8 @@ export function netSocketSendFrame(sock: *NetSocketBuffer, payload: []u8): isize
 }
 
 export function netSocketRecvFrame(sock: *NetSocketBuffer, dst: []u8): isize {
-    if !sock.connected || sock.count < 2 as usize { return -1 as isize }
+    if sock == null { return -1 as isize }
+    if !sock.connected || sock.cap < 2 as usize || sock.count < 2 as usize { return -1 as isize }
     let b0: usize = sock.data[sock.head] as usize
     let h1: usize = (sock.head + 1 as usize) % sock.cap
     let b1: usize = sock.data[h1] as usize
@@ -174,4 +179,10 @@ export function netSocketRecvFrame(sock: *NetSocketBuffer, dst: []u8): isize {
     }
     sock.lastStatus = 0
     return fLen as isize
+}
+
+// This is an in-memory frame queue, not an OS socket or TLS transport.
+export function netSocketPendingBytes(sock: *NetSocketBuffer): usize {
+    if sock == null || !sock.connected { return 0 as usize }
+    return sock.count
 }
