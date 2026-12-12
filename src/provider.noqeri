@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: Apache-2.0
+module noqeri.net.provider
+@abi("C") extern function nq_net_connect(url: string, timeoutMs: i32, caFile: string, out: *u64): i32
+@abi("C") extern function nq_net_close(handle: u64): void
+@abi("C") extern function nq_net_send(handle: u64, data: *u8, n: usize, timeoutMs: i32): isize
+@abi("C") extern function nq_net_recv(handle: u64, data: *u8, n: usize, timeoutMs: i32): isize
+@abi("C") extern function nq_net_resolve(host: string, output: *u8, capacity: usize): isize
+@abi("C") extern function nq_udp_open(host: string, port: string): i32
+@abi("C") extern function nq_udp_close(fd: i32): void
+@abi("C") extern function nq_udp_send(fd: i32, data: *u8, n: usize, timeoutMs: i32): isize
+@abi("C") extern function nq_udp_recv(fd: i32, data: *u8, n: usize, timeoutMs: i32): isize
+
+// http://host:port gives a raw TCP connection; https://host:port gives verified TLS.
+// Send/receive can return partial byte counts. A zero-length receive means EOF
+// when a nonempty buffer was supplied. Negative values are errors; -2 timeout.
+export function transportConnect(url: string, timeoutMs: i32, caFile: string, out: *u64): i32 { return nq_net_connect(url, timeoutMs, caFile, out) }
+export function transportClose(handle: u64): void { nq_net_close(handle) }
+export function transportSend(handle: u64, data: *u8, n: usize, timeoutMs: i32): isize { return nq_net_send(handle, data, n, timeoutMs) }
+export function transportReceive(handle: u64, data: *u8, n: usize, timeoutMs: i32): isize { return nq_net_recv(handle, data, n, timeoutMs) }
+export function transportResolve(host: string, output: *u8, capacity: usize): isize { return nq_net_resolve(host, output, capacity) }
+export function udpOpen(host: string, port: string): i32 { return nq_udp_open(host, port) }
+export function udpClose(fd: i32): void { nq_udp_close(fd) }
+export function udpSend(fd: i32, data: *u8, n: usize, timeoutMs: i32): isize { return nq_udp_send(fd, data, n, timeoutMs) }
+export function udpReceive(fd: i32, data: *u8, n: usize, timeoutMs: i32): isize { return nq_udp_recv(fd, data, n, timeoutMs) }
