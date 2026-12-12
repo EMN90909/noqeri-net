@@ -1,0 +1,14 @@
+name: Library qualification
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    uses: EMN90909/Noqeri/.github/workflows/ecosystem-libraries.yml@2dfb2e954036a7820724a7552a06c35d43dd57df
+    with:
+      library: noqeri-net
