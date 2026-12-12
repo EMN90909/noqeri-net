@@ -1,0 +1,41 @@
+import "../src/provider.noqeri"
+function require(ok: bool): void { if !ok { print("NOQERI_TEST_FAILURE") } }
+function echo(url: string, ca: string): bool {
+    let h: u64 = 0 as u64
+    if transportConnect(url, 3000 as i32, ca, &h) != 0 as i32 { return false }
+    let src: [u8; 3] = [65 as u8, 66 as u8, 67 as u8]
+    let dst: [u8; 3]
+    let pos: usize = 0 as usize
+    let ok: bool = true
+    while pos < 3 as usize {
+        let n: isize = transportSend(h, &src[pos], 3 as usize - pos, 3000 as i32)
+        if n <= 0 as isize { ok = false break }
+        pos = pos + n as usize
+    }
+    pos = 0 as usize
+    while ok && pos < 3 as usize {
+        let n: isize = transportReceive(h, &dst[pos], 3 as usize - pos, 3000 as i32)
+        if n <= 0 as isize { ok = false break }
+        pos = pos + n as usize
+    }
+    transportClose(h)
+    return ok && dst[0 as usize] == 65 as u8 && dst[1 as usize] == 66 as u8 && dst[2 as usize] == 67 as u8
+}
+require(echo("http://127.0.0.1:18081", ""))
+require(echo("https://localhost:18083", "../fixture-cert.pem"))
+let bad: u64 = 0 as u64
+require(transportConnect("https://127.0.0.1:18083", 3000 as i32, "../fixture-cert.pem", &bad) != 0 as i32 && bad == 0 as u64)
+let ip: [u8; 128]
+require(transportResolve("127.0.0.1", &ip[0 as usize], 128 as usize) == 9 as isize)
+let fd: i32 = udpOpen("127.0.0.1", "18082")
+require(fd >= 0 as i32)
+if fd >= 0 as i32 {
+    let packet: [u8; 3] = [7 as u8, 8 as u8, 9 as u8]
+    let received: [u8; 8]
+    require(udpSend(fd, &packet[0 as usize], 3 as usize, 2000 as i32) == 3 as isize)
+    require(udpReceive(fd, &received[0 as usize], 8 as usize, 2000 as i32) == 3 as isize)
+    require(received[0 as usize] == 7 as u8 && received[2 as usize] == 9 as u8)
+    require(udpReceive(fd, &received[0 as usize], 8 as usize, 30 as i32) == -2 as isize)
+    udpClose(fd)
+}
+print("provider tests: OK")
